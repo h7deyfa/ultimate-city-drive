@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ultimate City Drive</title>
+<meta name="claude:search" content="Ultimate City Drive: Neon Highway is a 3D arcade driving game in the browser. Weave a supercar through traffic on an endless golden-hour highway through a palm-lined coastal city with glass towers, a transit bridge and the bay, chaining near misses into combos for score and cash. Compare best runs with other players on a live leaderboard. Pick and customise cars in a garage with paint, rims, spoilers, tint and upgrades, and inspect them in 3D.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Pixelify+Sans:wght@400..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/game.css">
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="loader">
+  <div class="logo"><span>Ultimate</span><b>City Drive</b></div>
+  <div class="bar"><i id="loadbar"></i></div>
+  <div id="loadtext">Loading the 3D engine…</div>
+</div>
+
+<!-- ============ SIGN IN ============ -->
+<div id="login" hidden>
+  <form id="lg-form" class="lg-card glass" autocomplete="on">
+    <div class="logo"><span>Ultimate</span><b>City Drive</b></div>
+    <h2 id="lg-title">Create your driver</h2>
+    <div class="lg-plate"><i>SB</i><b id="lg-plate">YOUR NAME</b></div>
+    <p class="muted lg-sub">Your name goes on your number plate.</p>
+    <label>Driver name<input id="lg-name" name="username" maxlength="10" autocomplete="username" spellcheck="false" placeholder="2–10 letters or numbers" required></label>
+    <label>Password<input id="lg-pw" name="password" type="password" maxlength="32" autocomplete="current-password" placeholder="At least 4 characters" required></label>
+    <label class="lg-check"><input id="lg-remember" type="checkbox" checked> Keep me signed in on this device</label>
+    <div id="lg-err" role="alert"></div>
+    <button id="lg-go" class="cta" type="submit">Create &amp; drive</button>
+    <p class="muted lg-note">Saved only in this browser, so each player on this device gets their own garage and records. Don't reuse a password from another site.</p>
+  </form>
+</div>
+
+<!-- ============ HUD ============ -->
+<div id="hud" hidden>
+  <div id="hud-tl" class="glass">
+    <div id="hud-mode">Free roam</div>
+    <div id="hud-obj">Explore Solara Bay</div>
+    <div id="hud-timer"></div>
+    <div id="hud-sub"></div>
+  </div>
+  <div id="hud-tr">
+    <div id="wanted" aria-label="Wanted level"></div>
+    <div id="hud-cash" class="glass">$0</div>
+    <div id="hud-loc" class="glass"><span id="hud-district">Downtown</span><span id="hud-clock">18:30</span></div>
+  </div>
+  <div id="hud-center">
+    <div id="notify"></div>
+    <div id="drift"><b id="drift-pts"></b><span id="drift-mul"></span></div>
+    <div id="countdown"></div>
+    <div id="bust" hidden><span>Busted</span><i id="bustfill"></i></div>
+    <div id="evade" hidden><span>Evading</span><i id="evadefill"></i></div>
+  </div>
+  <div id="hud-bl">
+    <canvas id="map" width="440" height="440"></canvas>
+  </div>
+  <div id="hud-br">
+    <canvas id="dash" width="560" height="460"></canvas>
+    <div id="ind">
+      <span id="i-lights" title="Headlights (H)">Lights</span>
+      <span id="i-hand" title="Handbrake (Space)">Brake</span>
+      <span id="i-assist" title="Driving mode (T)">Grip</span>
+      <span id="i-cam" title="Camera (C)">Chase</span>
+    </div>
+    <div class="meters">
+      <div class="meter"><span>Nitro</span><b><i id="nitrofill"></i></b></div>
+      <div class="meter"><span>Condition <em id="cond-pct">100%</em></span><b><i id="condfill"></i></b></div>
+    </div>
+  </div>
+  <div id="hw" hidden>
+    <div id="hw-zone"><i>///</i><span id="hw-zname">Bayfront</span></div>
+    <div id="hw-score"><b id="hw-pts">0</b><span id="hw-best"></span></div>
+    <div id="hw-combo"><div class="cb"><b id="hw-mul">×1</b><em>Combo</em></div><i><s id="hw-bar"></s></i></div>
+    <div id="hw-hi">High speed · ×2 points</div>
+    <div id="hw-slip">Slipstream · nitro charging</div>
+    <div id="hw-dist"></div>
+  </div>
+  <div id="slipfx" aria-hidden="true"></div>
+  <div id="hw-pops"></div>
+  <div id="intro-card"><small>Neon Highway</small><b>Sunset Run</b><span>Driver <em id="ic-driver"></em></span></div>
+  <div id="arrow" hidden></div>
+  <div id="fps" hidden></div>
+  <button id="pausebtn" class="iconbtn" aria-label="Pause">II</button>
+  <button id="poi-btn" class="poi-btn glass" hidden></button>
+</div>
+
+<div id="touch" hidden>
+  <div class="tgroup left"><button data-k="left" aria-label="Steer left">◀</button><button data-k="right" aria-label="Steer right">▶</button></div>
+  <div class="tgroup right">
+    <div class="tcol"><button data-a="camera" class="sm">Cam</button><button data-k="boost" class="sm nitro">N₂O</button></div>
+    <div class="tcol"><button data-k="hand" class="sm">Hand</button><button data-k="down">Brake</button></div>
+    <button data-k="up" class="gas">Gas</button>
+  </div>
+</div>
+
+<!-- ============ MAIN MENU ============ -->
+<div id="menu" class="screen px" hidden>
+  <div class="menu-side">
+    <div class="px-logo" role="img" aria-label="Ultimate City Drive"><canvas id="px-logo"></canvas></div>
+    <nav id="menu-nav" aria-label="Main menu">
+      <div class="play-glow"><button class="primary pxb" data-go="highway"><i class="pi" data-icon="play" aria-hidden="true"></i><b>Play</b><i class="pi ff" data-icon="ff" aria-hidden="true"></i></button></div>
+      <button class="pxb" data-go="garage"><i class="pi" data-icon="garage" aria-hidden="true"></i><b>Garage</b></button>
+      <button class="pxb" data-go="vehicles"><i class="pi" data-icon="car" aria-hidden="true"></i><b>Vehicles</b></button>
+      <button class="pxb mn-board" data-go="board"><i class="pi" data-icon="trophy" aria-hidden="true"></i><b>Leaderboard</b><em id="mn-rank"></em></button>
+      <button class="pxb" data-go="settings"><i class="pi" data-icon="gear" aria-hidden="true"></i><b>Settings</b></button>
+      <button class="pxb" data-go="controls"><i class="pi" data-icon="pad" aria-hidden="true"></i><b>Controls</b></button>
+    </nav>
+    <div class="mn-hint">Press <kbd>Enter</kbd> to drive</div>
+  </div>
+  <div class="mn-badges">
+    <div class="px-badge cash" title="Cash"><i class="pi" data-icon="cash" aria-hidden="true"></i><b id="menu-cash" class="cashc"></b></div>
+    <div class="px-badge lvl" id="mn-lvl" title=""><i class="pi" data-icon="star" aria-hidden="true"></i><span><b id="menu-level">LV. 1</b><span class="xp" aria-hidden="true"><i id="menu-xp"></i></span></span></div>
+  </div>
+  <div class="mn-welcome">
+    <canvas id="mn-thumb" width="80" height="30" aria-hidden="true"></canvas>
+    <div><b id="mn-hello">Welcome to Ultimate City Drive!</b><span class="mn-tag">Explore. Drive. Race.</span><span class="mn-stats">Best run <b id="menu-best">0</b> · <b id="menu-car"></b></span></div>
+  </div>
+  <div class="mn-player"><i class="pi" data-icon="user" aria-hidden="true"></i><b id="menu-player"></b><button id="mn-switch" type="button"><i class="pi" data-icon="exit" aria-hidden="true"></i>Switch driver</button></div>
+<section class="panel" id="p-settings" hidden>
+    <header><h2>Settings</h2><button class="close" data-go="back" aria-label="Close">✕</button></header>
+    <div id="settings-list" class="settings"></div>
+    <p class="muted credit">Nova GT 3D model: “Car Concept” © 2024 Darmstadt Graphics Group GmbH, from the Khronos glTF Sample Assets, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> (based on a public-domain model by Unity Fan). Modified: logos removed, rear wing, exhausts and light bar added, optimised for the web.</p>
+  </section>
+  <section class="panel" id="p-board" hidden>
+    <header><h2>Leaderboard</h2><button class="close" data-go="back" aria-label="Close">✕</button></header>
+    <div class="lb-tabs" role="tablist"><button type="button" data-lb="online" role="tab" class="on" aria-selected="true">Everyone</button><button type="button" data-lb="device" role="tab" aria-selected="false">This device</button></div>
+    <p id="lb-status" class="lb-status" role="status"></p>
+    <p id="lb-me" class="lb-me" hidden></p>
+    <div class="lb-head" aria-hidden="true"><span>#</span><span>Driver</span><span>Car</span><span>Best run</span></div>
+    <ol id="lb-list" class="lb-list"></ol>
+    <p class="muted lb-note">One entry per claude.ai account: its best Neon Highway run, with the driver name and car it was set with. Everyone who can open this game sees these entries.</p>
+    <p class="muted lb-note" id="lb-own" hidden>You own this game: press ✕ then “Remove?” to take an entry off the board.</p>
+  </section>
+  <section class="panel" id="p-controls" hidden>
+    <header><h2>Controls</h2><button class="close" data-go="back" aria-label="Close">✕</button></header>
+    <div class="controls">
+      <div><h3>Keyboard</h3>
+        <dl>
+          <dt><kbd>W</kbd><kbd>↑</kbd></dt><dd>Accelerate</dd>
+          <dt><kbd>S</kbd><kbd>↓</kbd></dt><dd>Brake, hold to reverse</dd>
+          <dt><kbd>A</kbd><kbd>D</kbd><kbd>←</kbd><kbd>→</kbd></dt><dd>Change lanes</dd>
+          <dt><kbd>Space</kbd></dt><dd>Brake</dd>
+          <dt><kbd>Shift</kbd></dt><dd>Nitro boost</dd>
+          <dt><kbd>C</kbd></dt><dd>Change camera</dd>
+          <dt><kbd>H</kbd></dt><dd>Headlights</dd>
+          <dt><kbd>R</kbd></dt><dd>Reset car into a lane</dd>
+          <dt><kbd>Esc</kbd></dt><dd>Pause</dd>
+        </dl>
+      </div>
+      <div><h3>Touch</h3>
+        <p>Left thumb: ◀ ▶ to change lanes. Right thumb: Gas, Brake, N₂O for nitro and Cam to change camera. Pause sits top right.</p>
+        <h3>Tips</h3>
+        <p>Pass traffic as close as you can at speed for near misses. Each near miss raises your combo multiplier and going over 125 mph doubles your points. A crash breaks your combo and damages the car: when the car is wrecked the run ends. Pause any time to end the run and bank your score as cash.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ============ GARAGE ============ -->
+<div id="garage" hidden>
+  <img id="g-art" alt="" hidden>
+  <div class="g-top"><button class="back" data-go="back">‹ Back</button><h2 id="g-title">Garage</h2><div id="g-cash" class="cash">$0</div></div>
+  <div class="g-left">
+    <div class="g-filter" id="g-filter" role="tablist"></div>
+    <div class="g-list" id="g-list"></div>
+  </div>
+  <div class="g-detail glass">
+    <h3 id="g-name"></h3><div id="g-cls" class="muted"></div>
+    <div id="g-spec" class="spec"></div>
+    <div id="g-stats" class="stats"></div>
+    <div class="tabs" role="tablist"><button data-tab="paint" class="on">Paint</button><button data-tab="wheels">Rims</button><button data-tab="aero">Spoiler</button><button data-tab="style">Tint</button><button data-tab="perf">Upgrade</button></div>
+    <div id="g-tab"></div>
+  </div>
+  <div class="g-bottom"><span id="g-msg"></span><button id="g-inspect" class="ghost">Inspect 3D</button><button id="g-action" class="cta">Select</button></div>
+</div>
+<div id="inspect" hidden>
+  <div class="i-top"><button class="back" id="i-done">‹ Garage</button><h2 id="i-name"></h2><span class="muted i-hint">Drag to rotate · scroll / pinch to zoom</span></div>
+  <div class="i-bar glass" role="toolbar" aria-label="Inspection views">
+    <button data-view="orbit" class="on">360°</button><button data-view="front">Front</button><button data-view="rear">Rear</button><button data-view="side">Side</button><button data-view="top">Top</button><button data-view="interior">Interior</button><button data-view="wheel">Wheel</button><button data-view="engine">Engine</button>
+    <span class="sep"></span><button id="i-explode" class="cta sm">Exploded view</button>
+  </div>
+  <div id="i-part" class="i-part glass" hidden></div>
+  <div id="i-legend" class="i-legend glass" hidden></div>
+</div>
+
+<!-- ============ MAP ============ -->
+<div id="mapview" class="screen" hidden>
+  <canvas id="bigmap"></canvas>
+  <div class="m-top"><button class="back" id="m-close">‹ Back</button><h2>Solara Bay</h2><span id="m-hint" class="muted">Tap a street to set a waypoint</span></div>
+  <div class="m-legend glass" id="m-legend"></div>
+  <div class="m-zoom"><button id="m-in" aria-label="Zoom in">+</button><button id="m-out" aria-label="Zoom out">−</button><button id="m-me" aria-label="Centre on car">◎</button><button id="m-clear" class="wide">Clear waypoint</button></div>
+  <div class="m-info glass" id="m-info" hidden></div>
+</div>
+
+<!-- ============ PAUSE / RESULTS ============ -->
+<div id="pause" class="screen dim" hidden>
+  <div class="dialog glass">
+    <h2>Paused</h2>
+    <button class="cta" data-p="resume">Resume</button>
+    <button data-p="restart" id="p-restart">Restart run</button>
+    <button data-p="endrun" id="p-endrun" hidden>End run &amp; bank score</button>
+    <button data-p="settings">Settings</button>
+    <button data-p="menu">Main menu</button>
+  </div>
+</div>
+<div id="result" class="screen dim" hidden>
+  <div class="dialog glass">
+    <h2 id="r-title">Finished</h2>
+    <div id="r-big"></div>
+    <div id="r-lines" class="rlines"></div>
+    <p id="r-lb" class="r-lb" role="status" hidden></p>
+    <button class="cta" data-r="again">Try again</button>
+    <button data-r="board" id="r-board" hidden>Leaderboard</button>
+    <button data-r="menu">Main menu</button>
+  </div>
+</div>
+<div id="flash"></div>
+<div id="letterbox" aria-hidden="true"><i></i><i></i></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
